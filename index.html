@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f0f0f0;
+    }
+    h1, p {
+      text-align: center;
+      color: #333;
+    }
+    canvas {
+      display: block;
+      margin: 10px auto;
+      background-color: #333;
+    }
+    input { display: none; }
+    label {
+      width: fit-content;
+      background-color: black; color: #f0f0f0; padding: 10px; border-radius: 8px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>Hello Rust+Wasm</h1>
+  <h3 style="text-align: center; color: #555;">Make image ocean-filtered with Rust photon_rs</h3>
+    <div style="display: flex; justify-content: center;">
+      <input type="file" id="fileInput" accept="image/*" aria-hidden="true">
+      <label for="fileInput">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/>
+        </svg>
+        <span>이미지 파일 선택</span>
+      </label>
+    </div>
+  <canvas width="800" height="600" id="canvas" style="width: 600px; height: 600px; object-fit: contain;">
+    Your browser does not support the HTML5 canvas tag.
+  </canvas>
+  <p>Serialize/Deserialize JSON in Rust</p>
+  <p id="original-json"></p>
+  <p id="processed-json"></p>
+  <p id="prc-json"></p>
+  
+  <script type="module">
+    // 1. pkg 폴더 내의 js 파일을 import (기본 export인 init을 가져옴)
+    import init, { add, process_json, prc, apply_ocean_filter, PhotonImage } from './pkg/rs_wasm.js';
+
+    async function run() {
+      // 2. WASM 파일을 로드하고 초기화 (필수!)
+      await init();
+
+      // 3. 이제 Rust 함수를 JS 함수처럼 호출
+      const result = add(10n, 20n); 
+      console.log("결과:", result);
+      console.log(prc);
+      console.log(apply_ocean_filter);
+      console.log(PhotonImage);
+
+      let json = { name:'chuuchoi', age: 30 }
+      document.getElementById("original-json").textContent = JSON.stringify(json);
+      document.getElementById("processed-json").textContent = process_json(JSON.stringify(json));
+      document.getElementById("prc-json").textContent = JSON.stringify(prc(json));
+     
+      const fileInput = document.getElementById('fileInput');
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      fileInput.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            canvas.width = img.width;
+            canvas.height = img.height;
+            // ctx.drawImage(img, 0, 0);
+
+            // 2. static 메서드인 new_from_image를 사용하여 객체 생성
+            // 제공하신 JS 정의에 있는 static new_from_image(image) 사용
+            let p_img = PhotonImage.new_from_image(img);
+
+            // 3. Rust 함수 호출 (오션 필터 적용)
+            let result_img = apply_ocean_filter(p_img);
+
+            // 4. 결과 이미지 데이터 가져와서 캔버스에 그리기
+            // get_image_data()는 ImageData 객체를 반환합니다.
+            const outputImageData = result_img.get_image_data();
+            ctx.putImageData(outputImageData, 0, 0);
+            
+            // 메모리 해제 (선택 사항이지만 권장)
+            // p_img.free(); // Rust 함수에서 call by Value (Move)로 메모리 해제됨
+            result_img.free();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    run();
+  </script>
+</body>
+</html>
